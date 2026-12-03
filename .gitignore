@@ -1,0 +1,6 @@
+node_modules/
+data/
+.DS_Store
+*.log
+
+智声纪要 Pro.app/

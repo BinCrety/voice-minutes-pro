@@ -1,0 +1,11 @@
+{
+  "name": "voice-to-minutes-mac-mvp",
+  "version": "1.0.0",
+  "description": "智声纪要 Pro — Mac mini M2 录音转文字与 Obsidian 目标跟进工作台 (MVP)",
+  "type": "module",
+  "scripts": {
+    "test": "/usr/local/bin/node --test tests/*.test.mjs",
+    "start": "/usr/local/bin/node server/index.js",
+    "build:mac": "./macos/build_app.sh"
+  }
+}

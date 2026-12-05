@@ -53,3 +53,19 @@ test('UI Style 2: macOS 原生窗口启用透明集成标题栏并注入 is-mac-
   assert.match(swift, /"nativeDragWindow"/);
   assert.match(swift, /window\.performDrag\(with:\s*event\)/);
 });
+
+test('UI Style 3: 应用图标与页内徽章采用纯白圆角底 + 原创曜石麦克风与流光声波弧线', () => {
+  const iconSwift = fs.readFileSync(path.resolve('macos/generate_icon.swift'), 'utf-8');
+  assert.match(iconSwift, /cradlePath\.addArc/);
+  assert.match(iconSwift, /wavePath\.addArc/);
+  assert.match(iconSwift, /0\.043.*0\.047.*0\.059/);
+  assert.match(iconSwift, /0\.976.*0\.451.*0\.086/);
+  assert.doesNotMatch(iconSwift, /0\.22, green: 0\.12, blue: 0\.48/);
+  assert.doesNotMatch(iconSwift, /\.evenOdd/);
+
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf-8');
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml"/);
+  assert.match(html, /class="nav-app-badge"[\s\S]*?id="navWaveGrad"/);
+  assert.match(html, /class="nav-app-badge"[\s\S]*?<rect x="25" y="14"/);
+});
+

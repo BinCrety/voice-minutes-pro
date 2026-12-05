@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>智声纪要 Pro — 投研会议纪要与原声核验工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%230B0C0F'/%3E%3Cstop offset='100%25' stop-color='%2342464F'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23F97316'/%3E%3Cstop offset='35%25' stop-color='%23F5B731'/%3E%3Cstop offset='68%25' stop-color='%232EC48B'/%3E%3Cstop offset='100%25' stop-color='%233B82F6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23FFFFFF' stroke='%23E5E5EA' stroke-width='1.5'/%3E%3Cpath d='M18 22a11 11 0 0 0 0 13M13 18a17 17 0 0 0 0 21M46 22a11 11 0 0 1 0 13M51 18a17 17 0 0 1 0 21' stroke='url(%23w)' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3Crect x='25' y='15' width='14' height='22' rx='7' fill='url(%23m)'/%3E%3Cpath d='M21 29a11 11 0 0 0 22 0M32 40v9M25 49h14' stroke='url(%23m)' stroke-width='3.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
   <style>
     /* ==========================================================================
        Design Tokens: Minimalist Apple macOS (Light Pure White & Ultra-Light Sidebar)
@@ -340,16 +341,16 @@
     }
 
     .nav-app-badge {
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       border-radius: 6px;
-      background: linear-gradient(180deg, #3B82F6 0%, #1D64D8 100%);
-      color: #FFFFFF;
+      background: #FFFFFF;
+      border: 1px solid rgba(0, 0, 0, 0.08);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 1px 2px rgba(29, 100, 216, 0.28);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     }
 
     .nav-icon-slot {
@@ -484,14 +485,13 @@
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #1E3A5F 0%, #2F6F9E 100%);
-      color: #FFFFFF;
-      font-size: 10.5px;
-      font-weight: 600;
+      background: #FFFFFF;
+      border: 1px solid var(--border-strong);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
 
     .kbd-hint {
@@ -2597,10 +2597,22 @@
           <span class="nav-item-left">
             <span class="nav-status-dot" aria-hidden="true"></span>
             <span class="nav-app-badge" aria-hidden="true">
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
-                <rect x="2" y="5" width="2" height="6" rx="1" fill="currentColor"/>
-                <rect x="7" y="2" width="2" height="12" rx="1" fill="currentColor"/>
-                <rect x="12" y="4" width="2" height="8" rx="1" fill="currentColor"/>
+              <svg width="16" height="16" viewBox="0 0 64 64" fill="none">
+                <defs>
+                  <linearGradient id="navObsGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#0B0C0F"/>
+                    <stop offset="100%" stop-color="#42464F"/>
+                  </linearGradient>
+                  <linearGradient id="navWaveGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#F97316"/>
+                    <stop offset="35%" stop-color="#F5B731"/>
+                    <stop offset="68%" stop-color="#2EC48B"/>
+                    <stop offset="100%" stop-color="#3B82F6"/>
+                  </linearGradient>
+                </defs>
+                <path d="M18 22a11 11 0 0 0 0 13M12.5 17.5a17 17 0 0 0 0 22M46 22a11 11 0 0 1 0 13M51.5 17.5a17 17 0 0 1 0 22" stroke="url(#navWaveGrad)" stroke-width="3.6" stroke-linecap="round"/>
+                <rect x="25" y="14" width="14" height="23" rx="7" fill="url(#navObsGrad)"/>
+                <path d="M21 29a11 11 0 0 0 22 0M32 40v9.5M25 49.5h14" stroke="url(#navObsGrad)" stroke-width="3.6" stroke-linecap="round"/>
               </svg>
             </span>
             <span>会议</span>
@@ -2690,7 +2702,13 @@
 
         <div class="topbar-pill-group">
           <button type="button" class="pill-icon-btn" id="btnOpenSearch" aria-label="全局搜索 ⌘K">
-            <span class="pill-avatar-badge" aria-hidden="true">智</span>
+            <span class="pill-avatar-badge" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
+                <path d="M17 22a11 11 0 0 0 0 13M47 22a11 11 0 0 1 0 13" stroke="#3B82F6" stroke-width="4" stroke-linecap="round"/>
+                <rect x="25" y="14" width="14" height="23" rx="7" fill="#1C1C1E"/>
+                <path d="M21 29a11 11 0 0 0 22 0M32 40v9.5M25 49.5h14" stroke="#1C1C1E" stroke-width="4" stroke-linecap="round"/>
+              </svg>
+            </span>
             <span>搜索</span>
             <span class="kbd-hint">⌘K</span>
           </button>

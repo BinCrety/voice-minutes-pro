@@ -81,11 +81,11 @@ jobs:
           if ($exists) {
             gh release upload $tag $exePath --clobber
           } else {
-            $notes = @'
-全内置免环境独立安装包（内置 Node.js + FFmpeg + Whisper 离线引擎，开箱即用）：
-- **Windows 10/11 (64位)**：下载 `VoiceMinutesPro-Setup-1.1.0-win64.exe` 双击安装。
-- **macOS (Apple Silicon M 系列)**：下载 `VoiceMinutesPro-1.1.0-macOS-arm64.dmg` 拖入应用程序使用。
-'@
+            $notes = @(
+              '全内置免环境独立安装包（内置 Node.js + FFmpeg + Whisper 离线引擎，开箱即用）：'
+              '- **Windows 10/11 (64位)**：下载 `VoiceMinutesPro-Setup-1.1.0-win64.exe` 双击安装。'
+              '- **macOS (Apple Silicon M 系列)**：下载 `VoiceMinutesPro-1.1.0-macOS-arm64.dmg` 拖入应用程序使用。'
+            ) -join "`n"
             gh release create $tag $exePath `
               --title "智声纪要 Pro v1.1.0 (macOS & Windows 全内置免环境版)" `
               --notes $notes

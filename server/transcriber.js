@@ -219,7 +219,7 @@ export class DualEngineTranscriber {
   async _transcribeChunkLocalWhisper(chunk) {
     const outPrefix = `${chunk.chunkPath}_out`;
     // 注入简体中文标点与专业会议引导词 (--prompt)，大幅降低繁体字输出与无标点问题
-    await execFileAsync(this.config.localWhisperBin, [
+    const baseArgs = [
       '-m',
       this.config.localWhisperModelPath,
       '-f',
@@ -231,7 +231,13 @@ export class DualEngineTranscriber {
       '-oj',
       '-of',
       outPrefix
-    ]);
+    ];
+    try {
+      await execFileAsync(this.config.localWhisperBin, baseArgs);
+    } catch {
+      // 若 Metal GPU 显存分配失败或运行在受限环境，自动回退一次 CPU/Accelerate (-ng)
+      await execFileAsync(this.config.localWhisperBin, ['-ng', ...baseArgs]);
+    }
     const jsonPath = `${outPrefix}.json`;
     if (fs.existsSync(jsonPath)) {
       const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));

@@ -70,8 +70,8 @@ function normalizeSession(s) {
 }
 
 export function createAppServer(options = {}) {
-  const store = options.store || new LocalStore(options.dataDir);
-  const rootDir = options.rootDir || process.cwd();
+  const store = options.store || new LocalStore(options.dataDir || process.env.VOICE_MINUTES_DATA_DIR);
+  const rootDir = options.rootDir || process.env.APP_ROOT_DIR || process.cwd();
   const hwManager = new HardwareAndModelManager(
     path.join(store.baseDir, 'models')
   );

@@ -146,11 +146,12 @@ export class HardwareAndModelManager {
    */
   detectHardwareProfile() {
     const cpus = os.cpus() || [];
-    const cpuModel = cpus[0]?.model || 'Apple M2';
+    const isWindows = process.platform === 'win32';
+    const cpuModel = cpus[0]?.model || (isWindows ? 'Windows x64 Processor' : 'Apple M2');
     const cpuCores = cpus.length || 8;
     const totalRamGB = Math.round(os.totalmem() / (1024 ** 3));
-    const arch = os.arch(); // 'arm64'
-    const isAppleSilicon = arch === 'arm64' || /Apple M/i.test(cpuModel);
+    const arch = os.arch(); // 'arm64' | 'x64'
+    const isAppleSilicon = process.platform === 'darwin' && (arch === 'arm64' || /Apple M/i.test(cpuModel));
 
     let recommendedModelId = 'small-q5';
     let recommendationReason = '';
@@ -161,6 +162,9 @@ export class HardwareAndModelManager {
     } else if (isAppleSilicon && totalRamGB >= 8) {
       recommendedModelId = 'large-v3-turbo';
       recommendationReason = `检测到 ${cpuModel} (${cpuCores}核 + ${totalRamGB}GB 统一内存)，M2 神经网络引擎可流畅运行 Large-v3-Turbo (1.5GB) 或 Medium-Q5 (539MB) 量化模型。`;
+    } else if (isWindows) {
+      recommendedModelId = 'small-q5';
+      recommendationReason = `检测到 ${cpuModel} (${cpuCores}核 + ${totalRamGB}GB 内存)，Windows / CPU 环境推荐使用轻量流畅的 Small-Q5 离线模型，或切换云端模式享受秒级转写。`;
     } else {
       recommendedModelId = 'small-q5';
       recommendationReason = `检测到 ${cpuModel} (${totalRamGB}GB 内存)，推荐使用轻量级 Small-Q5 模型以保证系统流畅度。`;
@@ -226,7 +230,8 @@ export class HardwareAndModelManager {
     }
 
     const url = options.useMirror !== false ? model.mirrorUrl : model.downloadUrl;
-    const curlProc = spawn('/usr/bin/curl', [
+    const curlBin = process.platform === 'win32' ? 'curl.exe' : '/usr/bin/curl';
+    const curlProc = spawn(curlBin, [
       '-L',
       '--fail',
       '--connect-timeout',

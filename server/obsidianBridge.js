@@ -77,14 +77,20 @@ export class ObsidianVaultBridge {
   }
 
   /**
-   * 在 macOS 上通过系统 `open` 命令唤起 Obsidian 客户端打开该笔记
+   * 跨平台唤起本地 Obsidian 客户端打开该笔记
    */
   async openInObsidianApp(obsidianUri, options = {}) {
     if (options.dryRun) {
       return { launched: false, uri: obsidianUri, dryRun: true };
     }
     try {
-      await execFileAsync('open', [obsidianUri]);
+      if (process.platform === 'win32') {
+        await execFileAsync('cmd.exe', ['/c', 'start', '', obsidianUri]);
+      } else if (process.platform === 'darwin') {
+        await execFileAsync('open', [obsidianUri]);
+      } else {
+        await execFileAsync('xdg-open', [obsidianUri]);
+      }
       return { launched: true, uri: obsidianUri };
     } catch (err) {
       return { launched: false, uri: obsidianUri, error: err.message };

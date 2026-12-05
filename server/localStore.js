@@ -12,12 +12,46 @@ import { MOCK_SESSIONS } from '../src/mockData.js';
 
 const DEMO_IDS = new Set(MOCK_SESSIONS.map((s) => s.id));
 
+export function resolveBinaryPath(baseName) {
+  const exeName = process.platform === 'win32' && !baseName.endsWith('.exe')
+    ? `${baseName}.exe`
+    : baseName;
+
+  const bundledDir = process.env.BUNDLED_BIN_DIR;
+  if (bundledDir) {
+    const candidate = path.join(bundledDir, exeName);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  if (process.platform === 'darwin') {
+    for (const dir of ['/opt/homebrew/bin', '/usr/local/bin']) {
+      const candidate = path.join(dir, baseName);
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return `/opt/homebrew/bin/${baseName}`;
+  }
+
+  if (process.platform === 'win32') {
+    const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', exeName);
+    if (fs.existsSync(sys32)) {
+      return sys32;
+    }
+    return exeName;
+  }
+
+  return baseName;
+}
+
 export const DEFAULT_CONFIG = {
   asrEngineMode: 'local', // 'local' (Mac mini M2 whisper-cli / FunASR) | 'cloud' (OpenAI Whisper 兼容)
-  localWhisperBin: '/opt/homebrew/bin/whisper-cli',
+  localWhisperBin: resolveBinaryPath('whisper-cli'),
   localWhisperModelPath: '',
-  ffmpegBin: '/opt/homebrew/bin/ffmpeg',
-  ffprobeBin: '/opt/homebrew/bin/ffprobe',
+  ffmpegBin: resolveBinaryPath('ffmpeg'),
+  ffprobeBin: resolveBinaryPath('ffprobe'),
   cloudAsrBaseUrl: 'https://api.openai.com/v1',
   cloudAsrApiKey: '',
   cloudAsrModel: 'whisper-1',
@@ -30,6 +64,28 @@ export const DEFAULT_CONFIG = {
   obsidianFolder: '01-Meetings',
   obsidianUseWikiLinks: true
 };
+
+function healBundledBinaries(config) {
+  const bundledDir = process.env.BUNDLED_BIN_DIR;
+  if (!bundledDir) return config;
+
+  const next = { ...config };
+  const mappings = [
+    { key: 'ffmpegBin', bin: 'ffmpeg', legacy: '/opt/homebrew/bin/ffmpeg' },
+    { key: 'ffprobeBin', bin: 'ffprobe', legacy: '/opt/homebrew/bin/ffprobe' },
+    { key: 'localWhisperBin', bin: 'whisper-cli', legacy: '/opt/homebrew/bin/whisper-cli' }
+  ];
+  for (const { key, bin, legacy } of mappings) {
+    const exeName = process.platform === 'win32' ? `${bin}.exe` : bin;
+    const bundledPath = path.join(bundledDir, exeName);
+    if (fs.existsSync(bundledPath)) {
+      if (!next[key] || !fs.existsSync(next[key]) || next[key] === legacy || next[key] === exeName) {
+        next[key] = bundledPath;
+      }
+    }
+  }
+  return next;
+}
 
 export class LocalStore {
   constructor(baseDir) {
@@ -50,15 +106,16 @@ export class LocalStore {
   }
 
   getConfig() {
+    const runtimeDefaults = healBundledBinaries(DEFAULT_CONFIG);
     if (!fs.existsSync(this.configPath)) {
-      this.saveConfig(DEFAULT_CONFIG);
-      return { ...DEFAULT_CONFIG };
+      this.saveConfig(runtimeDefaults);
+      return { ...runtimeDefaults };
     }
     try {
       const raw = fs.readFileSync(this.configPath, 'utf-8');
-      return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      return healBundledBinaries({ ...runtimeDefaults, ...JSON.parse(raw) });
     } catch {
-      return { ...DEFAULT_CONFIG };
+      return { ...runtimeDefaults };
     }
   }
 
@@ -72,7 +129,7 @@ export class LocalStore {
           }
         })()
       : {};
-    const merged = { ...DEFAULT_CONFIG, ...current, ...partialConfig };
+    const merged = healBundledBinaries({ ...DEFAULT_CONFIG, ...current, ...partialConfig });
     fs.writeFileSync(this.configPath, JSON.stringify(merged, null, 2), 'utf-8');
     return merged;
   }

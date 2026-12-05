@@ -10,8 +10,76 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
         Bundle.main.bundleURL.deletingLastPathComponent().path
     }
 
+    var appResourcesRoot: String {
+        if let resourcePath = Bundle.main.resourcePath {
+            let bundledAppDir = "\(resourcePath)/app"
+            if FileManager.default.fileExists(atPath: "\(bundledAppDir)/server/index.js") {
+                return bundledAppDir
+            }
+        }
+        return projectRoot
+    }
+
+    var bundledRuntimeBinDir: String? {
+        guard let resourcePath = Bundle.main.resourcePath else { return nil }
+        let binDir = "\(resourcePath)/runtime/bin"
+        return FileManager.default.fileExists(atPath: binDir) ? binDir : nil
+    }
+
+    var userDataDir: String {
+        if appResourcesRoot != projectRoot {
+            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            return appSupport.appendingPathComponent("VoiceMinutesPro").path
+        }
+        return "\(projectRoot)/data"
+    }
+
+    func migrateLegacyDataIfNeeded(to targetDir: String) {
+        let fm = FileManager.default
+        let legacyDir = "\(projectRoot)/data"
+        guard fm.fileExists(atPath: legacyDir) else { return }
+
+        let targetModelsDir = "\(targetDir)/models"
+        try? fm.createDirectory(atPath: targetModelsDir, withIntermediateDirectories: true)
+
+        let targetConfig = "\(targetDir)/config.json"
+        let legacyConfig = "\(legacyDir)/config.json"
+        if !fm.fileExists(atPath: targetConfig), fm.fileExists(atPath: legacyConfig) {
+            try? fm.copyItem(atPath: legacyConfig, toPath: targetConfig)
+        }
+
+        let targetCorrections = "\(targetDir)/custom-corrections.json"
+        let legacyCorrections = "\(legacyDir)/custom-corrections.json"
+        if !fm.fileExists(atPath: targetCorrections), fm.fileExists(atPath: legacyCorrections) {
+            try? fm.copyItem(atPath: legacyCorrections, toPath: targetCorrections)
+        }
+
+        for subDir in ["sessions", "recordings"] {
+            let legacySub = "\(legacyDir)/\(subDir)"
+            let targetSub = "\(targetDir)/\(subDir)"
+            if fm.fileExists(atPath: legacySub), !fm.fileExists(atPath: targetSub) {
+                try? fm.copyItem(atPath: legacySub, toPath: targetSub)
+            }
+        }
+
+        let legacyModelsDir = "\(legacyDir)/models"
+        if let modelFiles = try? fm.contentsOfDirectory(atPath: legacyModelsDir) {
+            for file in modelFiles where file.hasSuffix(".bin") {
+                let src = "\(legacyModelsDir)/\(file)"
+                let dst = "\(targetModelsDir)/\(file)"
+                if !fm.fileExists(atPath: dst) {
+                    try? fm.createSymbolicLink(atPath: dst, withDestinationPath: src)
+                }
+            }
+        }
+    }
+
     func resolveNodeExecutable() -> String? {
-        let candidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
+        var candidates: [String] = []
+        if let binDir = bundledRuntimeBinDir {
+            candidates.append("\(binDir)/node")
+        }
+        candidates.append(contentsOf: ["/opt/homebrew/bin/node", "/usr/local/bin/node"])
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
@@ -56,13 +124,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
             return
         }
 
+        let dataDir = userDataDir
+        migrateLegacyDataIfNeeded(to: dataDir)
+
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nodePath)
-        proc.arguments = ["\(projectRoot)/server/index.js"]
-        proc.currentDirectoryURL = URL(fileURLWithPath: projectRoot)
+        proc.arguments = ["\(appResourcesRoot)/server/index.js"]
+        proc.currentDirectoryURL = URL(fileURLWithPath: appResourcesRoot)
         var env = ProcessInfo.processInfo.environment
         env["PORT"] = "\(serverPort)"
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        env["APP_ROOT_DIR"] = appResourcesRoot
+        env["VOICE_MINUTES_DATA_DIR"] = dataDir
+        if let binDir = bundledRuntimeBinDir {
+            env["BUNDLED_BIN_DIR"] = binDir
+            env["PATH"] = "\(binDir):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        } else {
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        }
         proc.environment = env
 
         do {
@@ -179,8 +257,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
             } else {
                 // 兜底直接加载本地 index.html
                 DispatchQueue.main.async {
-                    let localUrl = URL(fileURLWithPath: "\(self.projectRoot)/index.html")
-                    self.webView.loadFileURL(localUrl, allowingReadAccessTo: URL(fileURLWithPath: self.projectRoot))
+                    let localUrl = URL(fileURLWithPath: "\(self.appResourcesRoot)/index.html")
+                    self.webView.loadFileURL(localUrl, allowingReadAccessTo: URL(fileURLWithPath: self.appResourcesRoot))
                 }
             }
         }

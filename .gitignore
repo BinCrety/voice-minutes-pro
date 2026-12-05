@@ -1,6 +1,8 @@
 node_modules/
 data/
+build/
+dist/
+*.dmg
+智声纪要 Pro.app/
 .DS_Store
 *.log
-
-智声纪要 Pro.app/

@@ -12,13 +12,14 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatTimestamp } from '../src/mockData.js';
+import { resolveBinaryPath } from './localStore.js';
 
 const execFileAsync = promisify(execFile);
 
 export class AudioPreprocessor {
   constructor(options = {}) {
-    this.ffmpegBin = options.ffmpegBin || '/opt/homebrew/bin/ffmpeg';
-    this.ffprobeBin = options.ffprobeBin || '/opt/homebrew/bin/ffprobe';
+    this.ffmpegBin = options.ffmpegBin || resolveBinaryPath('ffmpeg');
+    this.ffprobeBin = options.ffprobeBin || resolveBinaryPath('ffprobe');
   }
 
   /**

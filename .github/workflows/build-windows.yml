@@ -1,0 +1,87 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Setup.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Download & verify standalone Windows x64 runtime (Node + FFmpeg + Whisper)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File windows/fetch_runtime.ps1 -OutRuntimeDir build/win-stage/runtime
+
+      - name: Stage web frontend and Node backend into build/win-stage/app
+        shell: pwsh
+        run: |
+          $appStage = "build/win-stage/app"
+          New-Item -ItemType Directory -Force -Path $appStage | Out-Null
+          Copy-Item "index.html" $appStage -Force
+          Copy-Item "package.json" $appStage -Force
+          Copy-Item "src" (Join-Path $appStage "src") -Recurse -Force
+          Copy-Item "server" (Join-Path $appStage "server") -Recurse -Force
+
+      - name: Run full Node test suite on real Windows runner
+        shell: pwsh
+        run: |
+          $env:BUNDLED_BIN_DIR = (Resolve-Path "build/win-stage/runtime/bin").Path
+          $env:PATH = "$($env:BUNDLED_BIN_DIR);$($env:PATH)"
+          & "$env:BUNDLED_BIN_DIR\node.exe" --test "tests/*.test.mjs"
+
+      - name: Build native C# WebView2 desktop shell
+        shell: pwsh
+        run: |
+          dotnet publish windows/VoiceMinutesPro.csproj -c Release -r win-x64 --self-contained true -o build/win-stage
+
+      - name: Compile Inno Setup Windows installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows/installer.iss
+          Get-ChildItem dist/*.exe | Format-Table Name, Length
+
+      - name: Upload Setup.exe workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceMinutesPro-Setup-win64
+          path: dist/VoiceMinutesPro-Setup-1.1.0-win64.exe
+
+      - name: Publish installer to GitHub Release v1.1.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exePath = "dist/VoiceMinutesPro-Setup-1.1.0-win64.exe"
+          if (-not (Test-Path $exePath)) { throw "Installer not found: $exePath" }
+          $tag = "v1.1.0"
+          $exists = $false
+          try {
+            gh release view $tag *> $null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          } catch {}
+
+          if ($exists) {
+            gh release upload $tag $exePath --clobber
+          } else {
+            gh release create $tag $exePath `
+              --title "智声纪要 Pro v1.1.0 (macOS & Windows 全内置免环境版)" `
+              --notes "全内置免环境独立安装包（内置 Node.js + FFmpeg + Whisper 离线引擎，开箱即用）：`n- **Windows 10/11 (64位)**：下载 \`VoiceMinutesPro-Setup-1.1.0-win64.exe\` 双击安装。`n- **macOS (Apple Silicon M 系列)**：下载 \`VoiceMinutesPro-1.1.0-macOS-arm64.dmg\` 拖入应用程序使用。"
+          }

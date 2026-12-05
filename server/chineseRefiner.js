@@ -79,7 +79,10 @@ const customCorrectionsCache = new Map();
  * 从本地私有词库文件加载自定义同音词/专有名词替换规则，文件不存在或格式非法时静默返回空数组。
  */
 export function loadCustomCorrections(
-  filePath = path.resolve(process.cwd(), 'data/custom-corrections.json')
+  filePath = path.join(
+    process.env.VOICE_MINUTES_DATA_DIR || path.resolve(process.cwd(), 'data'),
+    'custom-corrections.json'
+  )
 ) {
   try {
     const resolved = path.resolve(filePath);

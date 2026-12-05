@@ -3902,6 +3902,8 @@
     function triggerAudioFilePicker() {
       if (window.webkit?.messageHandlers?.nativePickAudioFile) {
         window.webkit.messageHandlers.nativePickAudioFile.postMessage({});
+      } else if (window.chrome?.webview?.postMessage) {
+        window.chrome.webview.postMessage({ action: 'nativePickAudioFile' });
       } else {
         $('#importFileInput').click();
       }
@@ -4813,7 +4815,10 @@
       $('#vaultPathInput').value = cfg.obsidianVaultPath || '';
       $('#vaultSubfolderInput').value = cfg.obsidianFolder || '01-Meetings';
       $('#obsidianWikiLinksToggle').checked = cfg.obsidianUseWikiLinks !== false;
-      $('#btnPickVault').hidden = !window.webkit?.messageHandlers?.nativePickFolder;
+      $('#btnPickVault').hidden = !(
+        window.webkit?.messageHandlers?.nativePickFolder ||
+        window.chrome?.webview?.postMessage
+      );
     }
 
     function renderCloudPresets() {
@@ -5793,6 +5798,8 @@
       $('#btnPickVault').addEventListener('click', () => {
         if (window.webkit?.messageHandlers?.nativePickFolder) {
           window.webkit.messageHandlers.nativePickFolder.postMessage({});
+        } else if (window.chrome?.webview?.postMessage) {
+          window.chrome.webview.postMessage({ action: 'nativePickFolder' });
         }
       });
 

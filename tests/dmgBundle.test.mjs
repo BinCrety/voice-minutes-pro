@@ -11,8 +11,9 @@ test('DMG Bundle 1: LocalStore 在设置 BUNDLED_BIN_DIR 时自动指向内置�
   const fakeBinDir = path.join(tmpRoot, 'bin');
   const dataDir = path.join(tmpRoot, 'data');
   fs.mkdirSync(fakeBinDir, { recursive: true });
+  const exeSuffix = process.platform === 'win32' ? '.exe' : '';
   for (const name of ['ffmpeg', 'ffprobe', 'whisper-cli']) {
-    fs.writeFileSync(path.join(fakeBinDir, name), '#!/bin/sh\nexit 0\n', 'utf-8');
+    fs.writeFileSync(path.join(fakeBinDir, `${name}${exeSuffix}`), '#!/bin/sh\nexit 0\n', 'utf-8');
   }
 
   const prevBundled = process.env.BUNDLED_BIN_DIR;
@@ -26,9 +27,9 @@ test('DMG Bundle 1: LocalStore 在设置 BUNDLED_BIN_DIR 时自动指向内置�
     });
 
     const healed = store.getConfig();
-    assert.equal(healed.ffmpegBin, path.join(fakeBinDir, 'ffmpeg'));
-    assert.equal(healed.ffprobeBin, path.join(fakeBinDir, 'ffprobe'));
-    assert.equal(healed.localWhisperBin, path.join(fakeBinDir, 'whisper-cli'));
+    assert.equal(healed.ffmpegBin, path.join(fakeBinDir, `ffmpeg${exeSuffix}`));
+    assert.equal(healed.ffprobeBin, path.join(fakeBinDir, `ffprobe${exeSuffix}`));
+    assert.equal(healed.localWhisperBin, path.join(fakeBinDir, `whisper-cli${exeSuffix}`));
   } finally {
     if (prevBundled === undefined) delete process.env.BUNDLED_BIN_DIR;
     else process.env.BUNDLED_BIN_DIR = prevBundled;

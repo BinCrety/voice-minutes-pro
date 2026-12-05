@@ -127,18 +127,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
 
         window = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = "智声纪要 Pro — Mac mini M2 录音转文字与 Obsidian 目标跟进工作台"
-        window.backgroundColor = NSColor(calibratedRed: 0.01, green: 0.02, blue: 0.09, alpha: 1.0)
+        window.title = "智声纪要 Pro"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = false
+        window.backgroundColor = NSColor.windowBackgroundColor
         window.minSize = NSSize(width: 1024, height: 680)
 
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+        let macStyleScript = WKUserScript(
+            source: "document.documentElement.classList.add('is-mac-app');",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        config.userContentController.addUserScript(macStyleScript)
         config.userContentController.add(self, name: "nativePickAudioFile")
         config.userContentController.add(self, name: "nativePickFolder")
+        config.userContentController.add(self, name: "nativeDragWindow")
         webView = WKWebView(frame: window.contentView!.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
         webView.uiDelegate = self
@@ -204,6 +214,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
                 let escapedPath = folderPath.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
                 let js = "window.__onNativeFolderPicked && window.__onNativeFolderPicked(\"\(escapedPath)\");"
                 webView.evaluateJavaScript(js, completionHandler: nil)
+            }
+        } else if message.name == "nativeDragWindow" {
+            if let event = NSApp.currentEvent {
+                window.performDrag(with: event)
             }
         }
     }

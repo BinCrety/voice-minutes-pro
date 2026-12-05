@@ -153,3 +153,52 @@ test('6. 开源仓库必备文件 (README.md / LICENSE / .gitignore / publish_pu
   assert.match(licenseText, /MIT License/);
   assert.match(licenseText, /BinCrety/);
 });
+
+test('7. 7 语多语言 README 文档、真实界面截图与全量相对链接无死链检查', () => {
+  const docFiles = [
+    'README.md',
+    'docs/i18n/README.zh-TW.md',
+    'docs/i18n/README.en.md',
+    'docs/i18n/README.ja.md',
+    'docs/i18n/README.ko.md',
+    'docs/i18n/README.es.md',
+    'docs/i18n/README.fr.md'
+  ];
+
+  for (const shotRel of ['docs/screenshots/home.png', 'docs/screenshots/minutes-detail.png']) {
+    const absShot = path.resolve(shotRel);
+    assert.equal(fs.existsSync(absShot), true, `缺少界面截图: ${shotRel}`);
+    const buf = fs.readFileSync(absShot);
+    assert.ok(buf.length > 20 * 1024, `截图体积过小: ${shotRel}`);
+    assert.equal(
+      buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47,
+      true,
+      `截图不是有效 PNG 文件: ${shotRel}`
+    );
+  }
+
+  for (const relDoc of docFiles) {
+    const absDoc = path.resolve(relDoc);
+    assert.equal(fs.existsSync(absDoc), true, `缺少文档文件: ${relDoc}`);
+    const content = fs.readFileSync(absDoc, 'utf-8');
+    assert.ok(content.trim().length > 500, `文档内容过短: ${relDoc}`);
+
+    const docDir = path.dirname(absDoc);
+    const matches = [
+      ...content.matchAll(/(?:href|src)="([^"]+)"/g),
+      ...content.matchAll(/\]\(([^)\s]+)\)/g)
+    ];
+
+    for (const m of matches) {
+      const target = m[1];
+      if (/^(https?:\/\/|#|mailto:|obsidian:)/i.test(target)) continue;
+      const cleanTarget = target.split('#')[0].split('?')[0];
+      const resolvedTarget = path.resolve(docDir, cleanTarget);
+      assert.equal(
+        fs.existsSync(resolvedTarget),
+        true,
+        `${relDoc} 中存在失效相对链接: ${target} -> ${resolvedTarget}`
+      );
+    }
+  }
+});

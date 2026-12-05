@@ -41,7 +41,7 @@ export class AudioPreprocessor {
       '-ac',
       '1',
       outputPath
-    ]);
+    ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
     return outputPath;
   }
 
@@ -60,7 +60,7 @@ export class AudioPreprocessor {
       '-of',
       'default=noprint_wrappers=1:nokey=1',
       filePath
-    ]);
+    ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
     const rawSeconds = parseFloat((stdout || '').trim());
     if (Number.isNaN(rawSeconds) || rawSeconds <= 0) {
       throw new Error(`无法解析音频时长: ${filePath}`);
@@ -95,7 +95,7 @@ export class AudioPreprocessor {
       '-c:a',
       'pcm_s16le',
       outputPath
-    ]);
+    ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
     const info = await this.probeAudioDuration(outputPath);
     return {
       outputPath,
@@ -157,7 +157,7 @@ export class AudioPreprocessor {
         '-c:a',
         'pcm_s16le',
         chunkPath
-      ]);
+      ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
       results.push({
         ...item,
         chunkPath

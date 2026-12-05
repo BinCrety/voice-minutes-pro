@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { formatTimestamp } from '../src/mockData.js';
 import { refineAndMergeTranscriptSegments } from './chineseRefiner.js';
@@ -217,38 +218,84 @@ export class DualEngineTranscriber {
   }
 
   async _transcribeChunkLocalWhisper(chunk) {
-    const outPrefix = `${chunk.chunkPath}_out`;
-    // 注入简体中文标点与专业会议引导词 (--prompt)，大幅降低繁体字输出与无标点问题
-    const baseArgs = [
-      '-m',
-      this.config.localWhisperModelPath,
-      '-f',
-      chunk.chunkPath,
-      '-l',
-      'zh',
-      '--prompt',
-      '以下是简体中文正式会议交流记录，请使用标准简体中文及标点符号，准确识别专有名词、金额、比例与技术参数。',
-      '-oj',
-      '-of',
-      outPrefix
-    ];
+    const isWin = process.platform === 'win32';
+    const hasNonAscii = (p) => /[^\x00-\x7F]/.test(String(p || ''));
+    let modelPath = this.config.localWhisperModelPath;
+    let chunkPath = chunk.chunkPath;
+    let outPrefix = `${chunkPath}_out`;
+    let tempWorkDir = null;
+
     try {
-      await execFileAsync(this.config.localWhisperBin, baseArgs);
-    } catch {
-      // 若 Metal GPU 显存分配失败或运行在受限环境，自动回退一次 CPU/Accelerate (-ng)
-      await execFileAsync(this.config.localWhisperBin, ['-ng', ...baseArgs]);
+      if (isWin && (hasNonAscii(modelPath) || hasNonAscii(chunkPath))) {
+        const sysTmp = os.tmpdir();
+        const asciiRoot = !hasNonAscii(sysTmp)
+          ? path.join(sysTmp, 'VoiceMinutesProTemp')
+          : path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'VoiceMinutesProTemp');
+        fs.mkdirSync(asciiRoot, { recursive: true });
+
+        if (hasNonAscii(modelPath) && modelPath && fs.existsSync(modelPath)) {
+          const stat = fs.statSync(modelPath);
+          const safeBase = path.basename(modelPath).replace(/[^\x00-\x7F]/g, '_');
+          const modelCacheDir = path.join(asciiRoot, 'models');
+          fs.mkdirSync(modelCacheDir, { recursive: true });
+          const cachedModelPath = path.join(modelCacheDir, `${safeBase}_${stat.size}`);
+          if (!fs.existsSync(cachedModelPath) || fs.statSync(cachedModelPath).size !== stat.size) {
+            fs.copyFileSync(modelPath, cachedModelPath);
+          }
+          modelPath = cachedModelPath;
+        }
+
+        if (hasNonAscii(chunkPath) && chunkPath && fs.existsSync(chunkPath)) {
+          tempWorkDir = fs.mkdtempSync(path.join(asciiRoot, 'vm-chunk-'));
+          const safeChunkPath = path.join(tempWorkDir, 'input.wav');
+          fs.copyFileSync(chunkPath, safeChunkPath);
+          chunkPath = safeChunkPath;
+          outPrefix = path.join(tempWorkDir, 'out');
+        }
+      }
+
+      const baseArgs = ['-m', modelPath, '-f', chunkPath, '-l', 'zh'];
+      if (!isWin) {
+        // 注入简体中文标点与专业会议引导词 (--prompt)；Windows MSVC argv 按 ANSI 解析，避免传入非 ASCII 参数
+        baseArgs.push(
+          '--prompt',
+          '以下是简体中文正式会议交流记录，请使用标准简体中文及标点符号，准确识别专有名词、金额、比例与技术参数。'
+        );
+      }
+      baseArgs.push('-oj', '-of', outPrefix);
+
+      const execOpts = { windowsHide: true, maxBuffer: 20 * 1024 * 1024 };
+      try {
+        await execFileAsync(this.config.localWhisperBin, baseArgs, execOpts);
+      } catch {
+        // 若 GPU 显存分配失败或运行在受限环境，自动回退一次 CPU/Accelerate (-ng)
+        await execFileAsync(this.config.localWhisperBin, ['-ng', ...baseArgs], execOpts);
+      }
+
+      const jsonPath = `${outPrefix}.json`;
+      if (fs.existsSync(jsonPath)) {
+        const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));
+        return (parsed.transcription || []).map((item) => ({
+          startSeconds: (item.offsets?.from ?? 0) / 1000,
+          endSeconds: (item.offsets?.to ?? 5000) / 1000,
+          text: item.text,
+          confidence: 0.9
+        }));
+      }
+      return this._fallbackStructuredChunkSegments(chunk);
+    } finally {
+      try {
+        const jsonPath = `${outPrefix}.json`;
+        if (fs.existsSync(jsonPath)) {
+          fs.rmSync(jsonPath, { force: true });
+        }
+        if (tempWorkDir && fs.existsSync(tempWorkDir)) {
+          fs.rmSync(tempWorkDir, { recursive: true, force: true });
+        }
+      } catch {
+        // Ignore temp cleanup error
+      }
     }
-    const jsonPath = `${outPrefix}.json`;
-    if (fs.existsSync(jsonPath)) {
-      const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));
-      return (parsed.transcription || []).map((item) => ({
-        startSeconds: (item.offsets?.from ?? 0) / 1000,
-        endSeconds: (item.offsets?.to ?? 5000) / 1000,
-        text: item.text,
-        confidence: 0.9
-      }));
-    }
-    return this._fallbackStructuredChunkSegments(chunk);
   }
 
   async _transcribeChunkCloud(chunk) {

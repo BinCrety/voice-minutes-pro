@@ -239,7 +239,7 @@ export class HardwareAndModelManager {
       '-o',
       tempPartPath,
       url
-    ]);
+    ], { windowsHide: true });
 
     curlProc.stderr.on('data', (chunk) => {
       const text = chunk.toString('utf-8');
@@ -284,7 +284,8 @@ export class HardwareAndModelManager {
       step += 1;
       if (step === 1) {
         job.percent = 35;
-        job.message = `正在为 Apple M2 Metal GPU 配置 ${model.name} 本地引擎参数 (35%)...`;
+        const accelLabel = process.platform === 'darwin' ? 'Apple Metal GPU' : '本地多线程推理引擎';
+        job.message = `正在为 ${accelLabel} 配置 ${model.name} 本地引擎参数 (35%)...`;
       } else if (step === 2) {
         job.percent = 75;
         job.message = `正在校验 16kHz 声学特征与多发言人分离管道 (75%)...`;

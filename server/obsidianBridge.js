@@ -80,12 +80,29 @@ export class ObsidianVaultBridge {
    * 跨平台唤起本地 Obsidian 客户端打开该笔记
    */
   async openInObsidianApp(obsidianUri, options = {}) {
+    if (!obsidianUri || !/^obsidian:\/\//i.test(String(obsidianUri))) {
+      return { launched: false, uri: obsidianUri, error: 'Invalid obsidian:// URI' };
+    }
     if (options.dryRun) {
       return { launched: false, uri: obsidianUri, dryRun: true };
     }
     try {
       if (process.platform === 'win32') {
-        await execFileAsync('cmd.exe', ['/c', 'start', '', obsidianUri]);
+        await execFileAsync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-WindowStyle',
+            'Hidden',
+            '-Command',
+            'Start-Process -FilePath $env:OBSIDIAN_URI'
+          ],
+          {
+            env: { ...process.env, OBSIDIAN_URI: String(obsidianUri) },
+            windowsHide: true
+          }
+        );
       } else if (process.platform === 'darwin') {
         await execFileAsync('open', [obsidianUri]);
       } else {

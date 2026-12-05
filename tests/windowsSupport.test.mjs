@@ -6,9 +6,11 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { resolveBinaryPath } from '../server/localStore.js';
 import { ObsidianVaultBridge } from '../server/obsidianBridge.js';
+import { AudioPreprocessor } from '../server/audioPreprocessor.js';
+import { DualEngineTranscriber } from '../server/transcriber.js';
 import { MOCK_SESSIONS } from '../src/mockData.js';
 
-test('Windows Support 1: resolveBinaryPath 与 ObsidianVaultBridge 跨平台兼容', () => {
+test('Windows Support 1: resolveBinaryPath 与 ObsidianVaultBridge 跨平台兼容', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-win-compat-'));
   const prevBundled = process.env.BUNDLED_BIN_DIR;
   try {
@@ -33,6 +35,10 @@ test('Windows Support 1: resolveBinaryPath 与 ObsidianVaultBridge 跨平台兼�
     });
     assert.equal(fs.existsSync(res.absoluteFilePath), true);
     assert.match(res.obsidianUri, /^obsidian:\/\/open\?vault=/);
+    assert.match(res.obsidianUri, /&file=/);
+
+    const invalidOpen = await bridge.openInObsidianApp('https://example.com');
+    assert.equal(invalidOpen.launched, false);
   } finally {
     if (prevBundled === undefined) delete process.env.BUNDLED_BIN_DIR;
     else process.env.BUNDLED_BIN_DIR = prevBundled;
@@ -60,6 +66,7 @@ test('Windows Support 2: Windows 原生 WebView2 壳、多尺寸 ICO 图标、�
 
   const issBuf = fs.readFileSync(path.resolve('windows/installer.iss'));
   assert.equal(issBuf[0] === 0xef && issBuf[1] === 0xbb && issBuf[2] === 0xbf, true, 'installer.iss 必须带 UTF-8 BOM 以正确显示中文');
+  assert.match(issBuf.toString('utf-8'), /CloseApplications=force/);
 
   const html = fs.readFileSync(path.resolve('index.html'), 'utf-8');
   assert.match(html, /window\.chrome\?\.webview\?\.postMessage/);
@@ -71,6 +78,8 @@ test('Windows Support 2: Windows 原生 WebView2 壳、多尺寸 ICO 图标、�
   assert.match(cs, /CoreWebView2PermissionKind\.Microphone/);
   assert.match(cs, /__onNativeAudioFilePicked/);
   assert.match(cs, /__onNativeFolderPicked/);
+  assert.match(cs, /NewWindowRequested/);
+  assert.match(cs, /FindFreeLoopbackPort/);
 });
 
 test('Windows Support 3: 在 Windows 真机 CI 环境验证内置 x64 运行时全部可用', (t) => {
@@ -96,4 +105,61 @@ test('Windows Support 3: 在 Windows 真机 CI 环境验证内置 x64 运行时�
   const whRes = spawnSync(path.join(binDir, 'whisper-cli.exe'), ['--help'], { encoding: 'utf-8' });
   assert.equal(whRes.status, 0);
   assert.match(`${whRes.stdout || ''}\n${whRes.stderr || ''}`, /usage:/i);
+});
+
+test('Windows Support 4: Windows 真机中文路径音频切片与内置 whisper-cli 真实模型转写闭环', async (t) => {
+  if (process.platform !== 'win32' || !process.env.BUNDLED_BIN_DIR) {
+    t.skip('仅在 Windows 构建流水线中验证中文路径 + 真实 GGML 转写全链路');
+    return;
+  }
+
+  const binDir = process.env.BUNDLED_BIN_DIR;
+  const testDir = path.join(os.tmpdir(), `vm-win-e2e-中文路径-${Date.now()}`);
+  const asciiDownloadPath = path.join(os.tmpdir(), `vm-tiny-${Date.now()}.bin`);
+  const modelPath = path.join(testDir, 'ggml-tiny-q5_1.bin');
+  const sampleWav = path.join(testDir, '会议测试录音.wav');
+  const chunksDir = path.join(testDir, '切片目录');
+
+  try {
+    fs.mkdirSync(testDir, { recursive: true });
+    execFileSync(
+      'curl.exe',
+      [
+        '-L',
+        '--fail',
+        '-sS',
+        '-o',
+        asciiDownloadPath,
+        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin'
+      ],
+      { windowsHide: true }
+    );
+    fs.copyFileSync(asciiDownloadPath, modelPath);
+    fs.rmSync(asciiDownloadPath, { force: true });
+    assert.ok(fs.statSync(modelPath).size > 10 * 1024 * 1024, '下载的 ggml-tiny-q5_1.bin 体积异常');
+
+    const preprocessor = new AudioPreprocessor({
+      ffmpegBin: path.join(binDir, 'ffmpeg.exe'),
+      ffprobeBin: path.join(binDir, 'ffprobe.exe')
+    });
+    await preprocessor.generateTestWav(sampleWav, 2);
+    const split = await preprocessor.splitAudioIntoChunks(sampleWav, chunksDir, 10);
+    assert.ok(split.totalDurationSeconds >= 1.9);
+    assert.ok(split.chunks.length >= 1);
+
+    const transcriber = new DualEngineTranscriber({
+      asrEngineMode: 'local',
+      localWhisperBin: path.join(binDir, 'whisper-cli.exe'),
+      localWhisperModelPath: modelPath
+    });
+    const res = await transcriber.transcribeAllChunks(split.chunks, {
+      engineMode: 'local',
+      requireRealEngine: true
+    });
+    assert.ok(res.chunks.length >= 1);
+    assert.equal(res.chunks.every((c) => c.status === 'COMPLETED'), true);
+  } finally {
+    fs.rmSync(asciiDownloadPath, { force: true });
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
 });

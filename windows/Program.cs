@@ -2,7 +2,9 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,7 +39,8 @@ namespace VoiceMinutesPro
 
     internal sealed class MainForm : Form
     {
-        private const int ServerPort = 8765;
+        private const int DefaultServerPort = 8765;
+        private int _serverPort = DefaultServerPort;
         private readonly WebView2 _webView;
         private Process? _serverProcess;
 
@@ -132,11 +135,12 @@ namespace VoiceMinutesPro
                 };
 
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+                _webView.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
 
                 bool ready = await WaitForServerAsync(35);
                 if (ready)
                 {
-                    _webView.CoreWebView2.Navigate($"http://127.0.0.1:{ServerPort}/");
+                    _webView.CoreWebView2.Navigate($"http://127.0.0.1:{_serverPort}/");
                 }
                 else
                 {
@@ -148,7 +152,7 @@ namespace VoiceMinutesPro
                     else
                     {
                         MessageBox.Show(
-                            "本地转写服务启动超时，请确认端口 8765 未被占用后重新打开。",
+                            $"本地转写服务启动超时，请确认端口 {_serverPort} 未被占用后重新打开。",
                             "智声纪要 Pro",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning
@@ -169,7 +173,12 @@ namespace VoiceMinutesPro
 
         private async Task StartBackendServerIfNeededAsync()
         {
-            if (await ProbeServerAsync()) return;
+            if (await ProbeServerAsync(_serverPort)) return;
+
+            if (!IsPortAvailable(_serverPort))
+            {
+                _serverPort = FindFreeLoopbackPort();
+            }
 
             string? nodePath = ResolveNodeExecutable();
             if (nodePath == null)
@@ -195,7 +204,7 @@ namespace VoiceMinutesPro
                 RedirectStandardError = false
             };
 
-            psi.Environment["PORT"] = ServerPort.ToString();
+            psi.Environment["PORT"] = _serverPort.ToString();
             psi.Environment["APP_ROOT_DIR"] = AppResourcesRoot;
             psi.Environment["VOICE_MINUTES_DATA_DIR"] = UserDataDir;
 
@@ -238,13 +247,15 @@ namespace VoiceMinutesPro
             return null;
         }
 
-        private static async Task<bool> ProbeServerAsync()
+        private static async Task<bool> ProbeServerAsync(int port)
         {
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds(500) };
-                using var resp = await client.GetAsync($"http://127.0.0.1:{ServerPort}/api/config");
-                return resp.IsSuccessStatusCode;
+                using var resp = await client.GetAsync($"http://127.0.0.1:{port}/api/config");
+                if (!resp.IsSuccessStatusCode) return false;
+                string body = await resp.Content.ReadAsStringAsync();
+                return body.Contains("\"asrEngineMode\"", StringComparison.Ordinal);
             }
             catch
             {
@@ -252,14 +263,63 @@ namespace VoiceMinutesPro
             }
         }
 
-        private static async Task<bool> WaitForServerAsync(int retries)
+        private async Task<bool> WaitForServerAsync(int retries)
         {
             for (int i = 0; i < retries; i++)
             {
-                if (await ProbeServerAsync()) return true;
+                if (await ProbeServerAsync(_serverPort)) return true;
                 await Task.Delay(200);
             }
             return false;
+        }
+
+        private static bool IsPortAvailable(int port)
+        {
+            try
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+                listener.Stop();
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+        }
+
+        private static int FindFreeLoopbackPort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
+        }
+
+        private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
+        {
+            args.Handled = true;
+            try
+            {
+                if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
+                {
+                    if (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+                        uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ||
+                        uri.Scheme.Equals("obsidian", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = uri.AbsoluteUri,
+                            UseShellExecute = true
+                        });
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore invalid or blocked external URIs
+            }
         }
 
         private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
